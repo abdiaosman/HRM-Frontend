@@ -20,6 +20,13 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const checkAuth = async () => {
+        // Skip auth check if we're on the login page to prevent loops
+        if (window.location.pathname === '/login') {
+            setLoading(false);
+            setUser(null);
+            return;
+        }
+        
         try {
             // Create a timeout promise
             const timeoutPromise = new Promise((_, reject) => {

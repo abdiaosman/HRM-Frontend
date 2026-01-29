@@ -73,11 +73,11 @@ const UploadExcel = () => {
     const loadFilterData = async () => {
         try {
             const [regionsRes, zonesRes, centersRes, departmentsRes, sectionsRes] = await Promise.all([
-                api.get('/settings/regions'),
-                api.get('/settings/zones'),
-                api.get('/settings/centers'),
-                api.get('/settings/departments'),
-                api.get('/settings/sections')
+                api.get('/settings/regions?limit=1000'),
+                api.get('/settings/zones?limit=1000'),
+                api.get('/settings/centers?limit=1000'),
+                api.get('/settings/departments?limit=1000'),
+                api.get('/settings/sections?limit=1000')
             ]);
 
             setRegions(regionsRes.data?.data || []);
@@ -131,16 +131,22 @@ const UploadExcel = () => {
             return;
         }
 
-        // Validate phone number
-        if (formData.phone.length < 10 || !/^[0-9+\-\s()]+$/.test(formData.phone)) {
-            toast.error('Please enter a valid phone number');
+        // Validate phone number - exactly 9 digits
+        const phoneDigits = formData.phone.replace(/\D/g, ''); // Remove all non-digits
+        if (phoneDigits.length !== 9 || !/^[0-9]{9}$/.test(phoneDigits)) {
+            toast.error('Phone number must be exactly 9 digits');
             return;
         }
+        // Update formData with cleaned phone number
+        const cleanedPhone = phoneDigits;
 
         // Check if phone number already exists
         try {
-            await api.get(`/employees/by-phone/${encodeURIComponent(formData.phone)}`);
-            toast.error('An employee with this phone number already exists');
+            await api.get(`/employees/by-phone/${encodeURIComponent(cleanedPhone)}`);
+            // Dismiss any existing phone error toast before showing new one
+            toast.dismiss('phone-exists');
+            toast.error('This phone number already exists', { id: 'phone-exists' });
+            setLoading(false);
             return;
         } catch (error) {
             // 404 is expected if employee doesn't exist
@@ -158,9 +164,15 @@ const UploadExcel = () => {
             const department = departments.find(d => d._id.toString() === formData.department.value);
             const section = sections.find(s => s._id.toString() === formData.section.value);
 
+            if (!zone || !center || !department || !section) {
+                toast.error('Please select all required fields');
+                setLoading(false);
+                return;
+            }
+
             const employeeData = {
                 name: formData.name.trim(),
-                phone: formData.phone.trim(),
+                phone: cleanedPhone,
                 zone: standardize(zone.name, 'zone'),
                 center: standardize(center.name, 'center'),
                 department: standardize(department.name, 'department'),
@@ -174,8 +186,19 @@ const UploadExcel = () => {
                 rows: [employeeData]
             });
 
+            // Check for errors in the response
+            if (response.data?.log?.errors && response.data.log.errors.length > 0) {
+                const errorMessages = response.data.log.errors.join(', ');
+                toast.error(`Error creating employee: ${errorMessages}`);
+                console.error('Backend errors:', response.data.log.errors);
+                setLoading(false);
+                return;
+            }
+
             if (response.data?.log?.inserted_count > 0) {
-                toast.success('Employee created successfully!');
+                // Dismiss any existing toasts before showing success
+                toast.dismiss();
+                toast.success('Successfully created', { id: 'employee-created' });
                 // Reset form
                 setFormData({
                     name: '',
@@ -188,18 +211,24 @@ const UploadExcel = () => {
                     accountNo: '',
                     gender: null
                 });
-                // Redirect after delay
+                // Redirect to employees page after a short delay to show the toast
                 setTimeout(() => {
                     navigate('/employees');
-                }, 2000);
+                }, 1000);
             } else if (response.data?.skipped > 0) {
-                toast.error('An employee with this phone number already exists');
+                // Dismiss any existing phone error toast before showing new one
+                toast.dismiss('phone-exists');
+                toast.error('This phone number already exists', { id: 'phone-exists' });
             } else {
                 toast.error('Employee was not created. Please check the data and try again.');
+                console.error('Response data:', response.data);
             }
         } catch (error) {
             console.error('Error creating employee:', error);
-            toast.error(error.response?.data?.error || 'Error creating employee');
+            const errorMessage = error.response?.data?.error || 
+                                 error.response?.data?.message || 
+                                 'Error creating employee. Please check the console for details.';
+            toast.error(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -334,11 +363,6 @@ const UploadExcel = () => {
             // Reset file input
             const fileInput = document.getElementById('excelFileInput');
             if (fileInput) fileInput.value = '';
-
-            // Redirect after delay
-            setTimeout(() => {
-                navigate('/employees');
-            }, 2000);
         } catch (error) {
             console.error('Error importing employees:', error);
             toast.error(error.response?.data?.error || 'Error importing employees');
@@ -359,24 +383,72 @@ const UploadExcel = () => {
         window.URL.revokeObjectURL(url);
     };
 
-    // Prepare options for Select components
-    const regionOptions = regions.map(r => ({ value: r._id, label: r.name }));
+    // Prepare options for Select components - filter by active status
+    const regionOptions = regions.filter(r => r.status === 1).map(r => ({ value: r._id, label: r.name }));
     const zoneOptions = zones
         .filter(z => {
+            // Filter by active status first
+            if (z.status !== 1) return false;
+            // Then filter by region if selected
             if (!formData.region) return true;
-            const zoneRegionId = z.region_id?._id?.toString() || z.region_id?.toString();
-            return zoneRegionId === formData.region?.value;
+            
+            // Extract region_id - handle all possible formats
+            let zoneRegionId;
+            if (z.region_id) {
+                if (typeof z.region_id === 'object') {
+                    // If populated, it has _id property
+                    if (z.region_id._id) {
+                        zoneRegionId = String(z.region_id._id);
+                    } else {
+                        // If it's an ObjectId object, convert to string
+                        zoneRegionId = String(z.region_id);
+                    }
+                } else {
+                    // If it's already a string or other type
+                    zoneRegionId = String(z.region_id);
+                }
+            } else {
+                return false; // No region_id, skip this zone
+            }
+            
+            // Compare as strings - ensure both are strings
+            const selectedRegionId = String(formData.region.value);
+            return zoneRegionId === selectedRegionId;
         })
         .map(z => ({ value: z._id, label: z.name }));
     const centerOptions = centers
         .filter(c => {
+            // Filter by active status first
+            if (c.status !== 1) return false;
+            // Then filter by zone if selected
             if (!formData.zone) return true;
-            const centerZoneId = c.zone_id?._id?.toString() || c.zone_id?.toString();
-            return centerZoneId === formData.zone?.value;
+            
+            // Extract zone_id - handle all possible formats
+            let centerZoneId;
+            if (c.zone_id) {
+                if (typeof c.zone_id === 'object') {
+                    // If populated, it has _id property
+                    if (c.zone_id._id) {
+                        centerZoneId = String(c.zone_id._id);
+                    } else {
+                        // If it's an ObjectId object, convert to string
+                        centerZoneId = String(c.zone_id);
+                    }
+                } else {
+                    // If it's already a string or other type
+                    centerZoneId = String(c.zone_id);
+                }
+            } else {
+                return false; // No zone_id, skip this center
+            }
+            
+            // Compare as strings - ensure both are strings
+            const selectedZoneId = String(formData.zone.value);
+            return centerZoneId === selectedZoneId;
         })
         .map(c => ({ value: c._id, label: c.name }));
-    const departmentOptions = departments.map(d => ({ value: d._id, label: d.name }));
-    const sectionOptions = sections.map(s => ({ value: s._id, label: s.name }));
+    const departmentOptions = departments.filter(d => d.status === 1).map(d => ({ value: d._id, label: d.name }));
+    const sectionOptions = sections.filter(s => s.status === 1).map(s => ({ value: s._id, label: s.name }));
     const genderOptions = [
         { value: 'Male', label: 'Male' },
         { value: 'Female', label: 'Female' }
@@ -457,11 +529,18 @@ const UploadExcel = () => {
                                         <input
                                             type="text"
                                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                                            placeholder="Enter mobile number"
+                                            placeholder="Enter 9-digit mobile number"
                                             value={formData.phone}
-                                            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                            onChange={(e) => {
+                                                // Only allow digits, limit to 9
+                                                const digits = e.target.value.replace(/\D/g, '').slice(0, 9);
+                                                setFormData({ ...formData, phone: digits });
+                                            }}
+                                            maxLength={9}
+                                            pattern="[0-9]{9}"
                                             required
                                         />
+                                        <p className="mt-1 text-xs text-gray-500">Must be exactly 9 digits</p>
                                     </div>
 
                                     <div>

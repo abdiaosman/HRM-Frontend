@@ -135,6 +135,17 @@ const Employees = () => {
         }
     };
 
+    const clearFilters = () => {
+        setFilters({
+            search: '',
+            region_id: '',
+            zone_id: '',
+            center_id: '',
+            department_id: '',
+            section_id: ''
+        });
+    };
+
     const handleUpdate = async (e) => {
         e.preventDefault();
         try {
@@ -287,7 +298,7 @@ const Employees = () => {
 
             {/* Filters */}
             <div className="bg-white rounded-xl shadow-lg p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-2">Search by name or phone</label>
                         <div className="relative">
@@ -301,6 +312,27 @@ const Employees = () => {
                             />
                         </div>
                     </div>
+                    {hasFeature.filter_region && (
+                        <div>
+                            <label className="block text-sm font-semibold text-gray-700 mb-2">Region</label>
+                            <Select
+                                options={regionOptions}
+                                value={regionOptions.find(opt => opt.value === filters.region_id) || null}
+                                onChange={(selected) => {
+                                    setFilters({
+                                        ...filters,
+                                        region_id: selected ? selected.value : '',
+                                        zone_id: '', // Clear zone when region changes
+                                        center_id: '' // Clear center when region changes
+                                    });
+                                }}
+                                placeholder="Any"
+                                isClearable
+                                className="react-select-container"
+                                classNamePrefix="react-select"
+                            />
+                        </div>
+                    )}
                     {hasFeature.filter_zone && (
                         <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-2">Zone</label>
@@ -363,6 +395,15 @@ const Employees = () => {
                             />
                         </div>
                     )}
+                </div>
+                <div className="mt-4 flex justify-end">
+                    <button
+                        onClick={clearFilters}
+                        className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center gap-2"
+                    >
+                        <X size={18} />
+                        Clear Filters
+                    </button>
                 </div>
             </div>
 

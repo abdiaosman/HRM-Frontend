@@ -40,6 +40,7 @@ import SettingsSections from './pages/SettingsSections';
 function App() {
   return (
     <AuthProvider>
+      <ToastProvider />
       <Router>
         <Routes>
           <Route path="/login" element={<Login />} />

@@ -1,3 +1,71 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Center toast notifications in the middle of the page using flexbox */
+.toast-container-center {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: none !important; /* Container doesn't block clicks */
+    z-index: 9999 !important;
+    transform: none !important; /* Override any transforms from react-hot-toast */
+}
+
+/* Override react-hot-toast's default positioning */
+.toast-container-center > div {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+}
+
+/* Make toast items clickable - re-enable pointer events */
+.toast-container-center > div {
+    pointer-events: auto !important;
+}
+
+/* Ensure toast wrapper and all interactive elements are clickable */
+[data-hot-toast],
+[data-hot-toast] * {
+    pointer-events: auto !important;
+}
+
+/* Specifically target the close button with higher specificity */
+[data-hot-toast] > div > button,
+[data-hot-toast] button[aria-label*="close" i],
+button[data-hot-toast-close] {
+    pointer-events: auto !important;
+    cursor: pointer !important;
+    opacity: 1 !important;
+    z-index: 10002 !important;
+    position: absolute !important;
+    top: 8px !important;
+    right: 8px !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 4px 6px !important;
+    margin: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+/* Hover effect for close button */
+[data-hot-toast] > div > button:hover,
+[data-hot-toast] button[aria-label*="close" i]:hover,
+button[data-hot-toast-close]:hover {
+    opacity: 0.8 !important;
+    background: rgba(0, 0, 0, 0.1) !important;
+    border-radius: 4px !important;
+}

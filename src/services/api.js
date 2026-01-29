@@ -25,7 +25,11 @@ api.interceptors.response.use(
     },
     (error) => {
         if (error.response?.status === 401) {
-            window.location.href = '/login';
+            // Only redirect if not already on login page to prevent infinite redirect loops
+            const currentPath = window.location.pathname;
+            if (currentPath !== '/login' && !currentPath.startsWith('/login')) {
+                window.location.href = '/login';
+            }
         }
         return Promise.reject(error);
     }
